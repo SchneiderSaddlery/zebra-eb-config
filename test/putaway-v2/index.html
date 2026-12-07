@@ -3,7 +3,8 @@
   TEST launcher for the Returns Put-Away Sort V2 pilot (scanner TEST group only: SS42, SS23).
   Served at /zebra-eb-config/test/putaway-v2/ and used only by the FK test config.
   The live launcher is ../../index.html and is not changed by this page.
-  Differences from the live launcher: the Returns Put-Away Sort button, and the logo path.
+  Differences from the live launcher: the Returns Put-Away Sort button (sandbox app), and the logo path.
+  The test config injects ./focus.js, a test copy of ../../focus.js that also allows the app host.
 -->
 <html lang="en">
 <head>
@@ -114,7 +115,7 @@
         <a href="https://store-replenishment.aws-prod.sstack.com/requests/ready" class="app-btn">Store Replenishment</a>
         <a href="https://fulfillment.aws-prod.sstack.com/app-list" class="app-btn">Custom Apps</a>
         <a href="https://sstack.fulfil.io/client/" class="app-btn">Fulfil WMS</a>
-        <a href="https://wms.aws-prod.sstack.com/" class="app-btn">Returns Put-Away Sort</a>
+        <a href="https://wms.aws-dev.sstack.com/" class="app-btn">Returns Put-Away Sort</a>
         <button class="signout-btn" onclick="signOut()">Sign Out</button>
     </main>
     <script>
