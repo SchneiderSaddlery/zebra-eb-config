@@ -55,6 +55,79 @@
 
   log('Script initialized on:', location.href);
 
+  /* WMS put-away focus rules (Kris put-away meeting, 2026-12-15).
+   *
+   * Fulfil's current put-away screens, read live 2026-12-15 at the TC21's 360x640 size:
+   *   #/internal/<id>               scan box = input[data-component="barcode-textfield"]
+   *                                 (no id or name, so the older #product_barcode_input rule missed it)
+   *   #/mode/putaway                step 1 input#product_sku, step 2 input#location,
+   *                                 step 3 input[name="quantity"] in [data-component="putaway-quantity-component"]
+   *   #/internal/ready-to-putaway   list page; its only box is "Search shipments"
+   * Scan boxes get focus. Quantity boxes and the list search box never get focus unless the user taps them,
+   * because Fulfil's own autofocus there pops the keyboard over the screen.
+   */
+  function wmsScanSelectors() {
+    var s = ['input#product_barcode_input', 'input[data-component="barcode-textfield"]'];
+    // product_sku and location are scan fields only inside put-away mode; other pages may reuse those ids
+    if (/^#\/mode\/putaway/.test(location.hash)) s = s.concat(['input#product_sku', 'input#location']);
+    return s;
+  }
+  // Quantity boxes found in Fulfil's WMS code 2026-12-15: put-away qty (name=quantity), verify qty
+  // (data-component=quantity), Enter-quantity modal (product-quantity-textfield), return qty (autofocused).
+  // All are type=number, so every number box on WMS pages is covered (Rick: "all pages").
+  var WMS_NO_AUTOFOCUS_SELECTORS = [
+    'input[type="number"]',
+    'input[name="quantity"]',
+    'input[data-component="quantity"]',
+    'input[data-component="product-quantity-textfield"]',
+    '[data-component="putaway-quantity-component"] input',
+    '[data-component="product-quantity-modal"] input',
+    'input[placeholder="Search shipments"]'
+  ];
+  function matchesAny(el, selectors) {
+    if (!el || !el.matches) return false;
+    for (var i = 0; i < selectors.length; i++) {
+      try { if (el.matches(selectors[i])) return true; } catch (e) {}
+    }
+    return false;
+  }
+  function isWmsScanField(el) { return matchesAny(el, wmsScanSelectors()); }
+  function isWmsReadyList() { return /^#\/internal\/ready-to-/.test(location.hash); }
+
+  (function () {
+    if (!location.pathname.includes('/wms/')) return;
+    // A focus that follows a tap on the box (or its label/wrapper) within 1 s is the user's; anything else is autofocus.
+    var lastTap = { time: 0, target: null };
+    function noteTap(e) { lastTap.time = Date.now(); lastTap.target = e.target; }
+    document.addEventListener('pointerdown', noteTap, true);
+    document.addEventListener('touchstart', noteTap, true);
+    document.addEventListener('mousedown', noteTap, true);
+    function userTapped(el) {
+      if (!lastTap.target || Date.now() - lastTap.time > 1000) return false;
+      var wrap = (el.closest && el.closest('.ff-textfield')) || el.parentElement;
+      return lastTap.target === el || (wrap && wrap.contains(lastTap.target));
+    }
+    document.addEventListener('focusin', function (e) {
+      var el = e.target;
+      if (!matchesAny(el, WMS_NO_AUTOFOCUS_SELECTORS) || userTapped(el)) return;
+      // Deferred so React finishes its own focus handling before the blur
+      setTimeout(function () {
+        if (document.activeElement === el && !userTapped(el)) {
+          log('Blocked automatic focus on:', el.name || el.placeholder);
+          el.blur();
+        }
+      }, 0);
+    }, true);
+    // After a search on the Ready to Putaway list, close the keyboard so the results show
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' || !isWmsReadyList()) return;
+      var el = e.target;
+      if (matchesAny(el, ['input[placeholder="Search shipments"]'])) {
+        setTimeout(function () { try { el.blur(); } catch (x) {} }, 0);
+      }
+    }, true);
+  })();
+
   // Timeline CSS removed â€” replaced by custom Attach Photo button on all WMS pages
 
   // Scanner Enter key: detect rapid keystroke input (barcode scan) and dispatch Enter when it stops
@@ -94,12 +167,18 @@
   if (location.pathname.includes('/wms/') && !location.hash.includes('/all') && !/^#\/receiving\/supplier\/[a-z]/i.test(location.hash)) {
     var refGuardInterval = setInterval(function() {
       var active = document.activeElement;
-      if (active && active.classList.contains('ff-textfield-input') && active.id !== 'product_barcode_input') {
+      if (active && active.classList.contains('ff-textfield-input') && !isWmsScanField(active)) {
         log('Blurring Reference field focused by Fulfil');
         active.blur();
         window.scrollTo(0, 0);
       }
-      var scanBar = document.querySelector('input#product_barcode_input') || document.querySelector('input.MuiInput-input');
+      var scanBar = null;
+      var scanSel = wmsScanSelectors();
+      for (var si = 0; si < scanSel.length && !scanBar; si++) {
+        var cand = document.querySelector(scanSel[si]);
+        if (cand && cand.offsetParent !== null) scanBar = cand;
+      }
+      if (!scanBar) scanBar = document.querySelector('input.MuiInput-input');
       if (scanBar) {
         clearInterval(refGuardInterval);
         scanBar.focus();
@@ -181,11 +260,14 @@
     // (the broad ff-textfield-input exclusion would skip the real scan field). Target the
     // scan input by ID, then fall back to legacy MUI shapes for older WMS pages.
     if (path.includes('/wms/')) {
-      return [
-        'input#product_barcode_input',
+      // Ready to Putaway list: no autofocus (Rick, 2026-12-15)
+      if (isWmsReadyList()) return [];
+      // Quantity step of put-away: nothing gets autofocus, not even a scan box still on screen (Rick, 2026-12-15)
+      if (document.querySelector('[data-component="putaway-quantity-component"], [data-component="product-quantity-modal"]')) return [];
+      return wmsScanSelectors().concat([
         'input.MuiInput-input',
         'input.mat-mdc-input-element'
-      ];
+      ]);
     }
 
     // V1 ERP client (/client/) ï¿½ multiple fields per page, use context
