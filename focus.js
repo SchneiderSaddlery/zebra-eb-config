@@ -72,8 +72,14 @@
     if (/^#\/mode\/putaway/.test(location.hash)) s = s.concat(['input#product_sku', 'input#location']);
     return s;
   }
+  // Quantity boxes found in Fulfil's WMS code 2026-12-15: put-away qty (name=quantity), verify qty
+  // (data-component=quantity), Enter-quantity modal (product-quantity-textfield), return qty (autofocused).
+  // All are type=number, so every number box on WMS pages is covered (Rick: "all pages").
   var WMS_NO_AUTOFOCUS_SELECTORS = [
+    'input[type="number"]',
     'input[name="quantity"]',
+    'input[data-component="quantity"]',
+    'input[data-component="product-quantity-textfield"]',
     '[data-component="putaway-quantity-component"] input',
     '[data-component="product-quantity-modal"] input',
     'input[placeholder="Search shipments"]'
